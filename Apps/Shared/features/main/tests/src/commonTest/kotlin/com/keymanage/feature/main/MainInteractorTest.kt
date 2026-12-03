@@ -757,6 +757,18 @@ class MainInteractorTest {
     }
 
     @Test
+    fun 설정이_시도만_알리면_지난_동기화_오류와_오프라인_표시를_그대로_둔다() = mainTest(offline = true) {
+        // 계정 삭제·복원·비밀번호 변경이 실패하면 설정은 settingsDidChangeSession만 부른다
+        failSync()
+        assertTrue(state.offline)
+
+        router().interactor.settingsDidChangeSession()
+
+        assertNotNull(state.syncError)
+        assertTrue(state.offline)
+    }
+
+    @Test
     fun 재연결에_성공하면_지난_동기화_오류를_걷는다() = mainTest {
         failSync()
         startWithoutSession()

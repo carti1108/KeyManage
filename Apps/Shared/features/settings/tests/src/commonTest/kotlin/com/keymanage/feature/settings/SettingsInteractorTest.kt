@@ -486,6 +486,22 @@ class SettingsInteractorTest {
     }
 
     @Test
+    fun 파일_선택을_기다리는_사이_내보내기를_시작하면_늦게_온_선택은_버린다() {
+        val pending = CompletableDeferred<BackupFileSource?>()
+        files.pickGates = ArrayDeque(listOf(pending))
+        attach()
+
+        send(SettingsViewAction.StartRestore)
+        send(SettingsViewAction.StartExport)
+        pending.complete(backupSource())
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(SettingsModal.EXPORT_CONFIRM, state.modal)
+        send(SettingsViewAction.SubmitRestore)
+        assertTrue(session.restorePasswords.isEmpty())
+    }
+
+    @Test
     fun 내보내기_안내가_열려_있어도_복원_파일을_고르면_안내를_닫는다() {
         attach()
         send(SettingsViewAction.StartExport)
