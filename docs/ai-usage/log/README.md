@@ -119,3 +119,4 @@
 | 111 | 2026-11-20 | [Android 시작 오류 수정과 Material 3 화면 정리](111-android-startup-and-material-screens.md) |
 | 112 | 2026-11-20 | [Figma 목업 Android 줄을 Material 3 모양으로 수정](112-figma-android-material-mockup.md) |
 | 113 | 2026-11-20 | [Android 기기 확인 목록을 에뮬레이터에서 확인](113-android-emulator-device-checklist.md) |
+| 114 | 2026-12-03 | [KMP 이전 브랜치를 main에 올리며 TDD 무결성 검사 정리](114-kmp-merge-tdd-gate.md) |
