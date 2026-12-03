@@ -40,3 +40,4 @@
 | [ADR-0027](ADR-0027-typography-role-tokens.md) | 타이포그래피는 역할 토큰으로 공유하고 크기는 플랫폼 단위로 매핑한다 | 채택 | 2026-11-14 |
 | [ADR-0028](ADR-0028-ktor-client-for-shared-kotlin.md) | 공유 Kotlin 모듈의 HTTP 클라이언트로 Ktor Client를 쓴다 | 채택 | 2026-11-12 |
 | [ADR-0029](ADR-0029-shared-kotlin-clients.md) | 클라이언트는 뷰만 플랫폼별로 두고 나머지는 Kotlin 공유 모듈을 쓴다 | 채택 | 2026-11-22 |
+| [ADR-0030](ADR-0030-test-migration-trailer.md) | 플랫폼 테스트를 공유 모듈로 옮기는 커밋은 `Test-Migration` 트레일러로 TDD 무결성 검사를 통과한다 | 채택 | 2026-12-03 |

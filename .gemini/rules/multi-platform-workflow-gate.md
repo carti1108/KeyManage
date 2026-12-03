@@ -23,6 +23,7 @@
    - `*.md` 변경 시 필수 실행. 상대 링크, ADR/정책/AI 로그 목록 표, 번호 참조 무결성 검증.
 2. **TDD 어설션 불변성 감사 (`Scripts/verify-tdd-integrity.sh`)**:
    - 구현(`feat:` / `fix:`) 단계에서 기존 단위 테스트(`*Tests.swift`, `*.test.ts*`, `*Test.kt`, `*Test.java`)의 어설션 줄을 임의 삭제·변조(Silent Test Modification)하는 행위 즉시 차단.
+   - 예외: 테스트를 공유 모듈로 옮기는 커밋은 본문에 `Test-Migration: <옮겨간 경로>` 트레일러를 단다([ADR-0030](../../docs/adr/ADR-0030-test-migration-trailer.md)).
 3. **멀티 플랫폼 정책 합격 기준 감사 (`Scripts/check-policy-acceptance.sh`)**:
    - `Apps/Apple`, `Apps/Web`, `Apps/Android`(및 존재하는 클라이언트 플랫폼) 양쪽의 단위 테스트가 공통 정책(`SEC-001`, `SEC-003`, `VLT-001~003`, `GEN-001`, `COM-001`)의 필수 경계값과 표준 한국어 사용자 문구를 누락 없이 어설션하고 있는지 교차 검증.
 4. **API 명세 ↔ 코드 계약 드리프트 감사 (`Scripts/check-api-contract.sh`)**:
