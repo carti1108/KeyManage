@@ -233,6 +233,38 @@ describe('SettingsRibScreen', () => {
       fireEvent.keyDown(screen.getByRole('dialog', { name: '백업에서 복원' }), { key: 'Escape' })
       expect(view.cancelModal).toHaveBeenCalledTimes(1)
     })
+
+    it('복원이 끝나면 진행이 풀린 뒤 백업에서 복원 버튼으로 포커스를 돌린다', () => {
+      const { update } = setup({ modal: 'restorePassword', inProgress: true })
+      const opener = screen.getByRole('button', { name: '백업에서 복원' })
+
+      // 복원은 대화상자를 먼저 닫고, 진행 표시는 그 뒤에 푼다
+      update({ modal: 'none', notice: '백업에서 항목 1개를 복원했습니다.' })
+      expect(opener).not.toHaveFocus()
+      update({ inProgress: false })
+
+      expect(opener).toHaveFocus()
+    })
+  })
+
+  describe('모달 대화상자 포커스 가두기', () => {
+    it.each([
+      ['changePassword', '마스터 비밀번호 변경'],
+      ['deleteAccount', '계정 삭제'],
+    ] as const)('%s 대화상자는 Tab·Shift+Tab으로 포커스가 밖으로 나가지 않는다', (modal, name) => {
+      setup({ modal })
+      const dialog = screen.getByRole('dialog', { name })
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])'))
+      const first = items[0]
+      const last = items[items.length - 1]
+
+      last.focus()
+      fireEvent.keyDown(last, { key: 'Tab' })
+      expect(first).toHaveFocus()
+
+      fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+      expect(last).toHaveFocus()
+    })
   })
 
   describe('마스터 비밀번호 변경', () => {
