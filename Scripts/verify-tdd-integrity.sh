@@ -33,15 +33,56 @@ TEST_GLOBS=(
   '*Tests.java'
 )
 
+# 커밋 단위 검사에서만 채운다. 이 커밋의 Test-Migration 트레일러가 어설션 삭제를 허용하는지 본다 (ADR-0030).
+MIGRATION_COMMIT=""
+
+# 트레일러 경로가 하나 이상 있고, 모두 그 커밋 트리에서 테스트 파일을 담고 있어야 허용한다.
+test_migration_allows() {
+  local sha="$1"
+  local targets
+  targets="$(git log -1 --format='%(trailers:key=Test-Migration,valueonly,separator=%x0A)' "${sha}" | sed '/^[[:space:]]*$/d')"
+  [ -z "${targets}" ] && return 1
+
+  local target
+  while IFS= read -r target; do
+    target="${target#"${target%%[![:space:]]*}"}"
+    target="${target%"${target##*[![:space:]]}"}"
+    local found=""
+    local tree_files
+    tree_files="$(git ls-tree -r --name-only "${sha}" -- "${target}" 2>/dev/null || true)"
+    local glob
+    for glob in "${TEST_GLOBS[@]}"; do
+      if grep -E "$(glob_to_regex "${glob}")" <<< "${tree_files}" >/dev/null; then
+        found=1
+        break
+      fi
+    done
+    if [ -z "${found}" ]; then
+      echo "✖ [TDD 무결성 위반] Test-Migration 경로(${target})에 ${sha:0:7} 시점의 테스트 파일이 없습니다." >&2
+      return 1
+    fi
+    echo "  Test-Migration: ${target}" >&2
+  done <<< "${targets}"
+  return 0
+}
+
+glob_to_regex() {
+  # '*Tests.swift' → '(^|/)[^/]*Tests\.swift$'
+  local body="${1#\*}"
+  body="${body//./\\.}"
+  printf '(^|/)[^/]*%s$' "${body}"
+}
+
 check_diff_args() {
   local label="$1"
   shift
   local diff_args=("$@")
 
-  # 기존에 존재하던 테스트 파일(Modified/Deleted)만 추출 (신규 추가된 테스트 파일 A는 허용)
+  # 기존에 존재하던 테스트 파일(Modified/Deleted/Renamed)만 추출 (신규 추가된 테스트 파일 A는 허용)
+  # 이름이 바뀐 파일(R)은 "옛경로<TAB>새경로"로 넘겨, 옮긴 것만으로 어설션 삭제로 잡히지 않게 한다.
   local modified_tests
-  modified_tests="$(git diff --name-status "${diff_args[@]}" -- "${TEST_GLOBS[@]}" \
-    | awk '$1 != "A" { print $2 }')"
+  modified_tests="$(git diff -M --name-status "${diff_args[@]}" -- "${TEST_GLOBS[@]}" \
+    | awk -F '\t' '$1 != "A" { if ($1 ~ /^R/) print $2 "\t" $3; else print $2 }')"
 
   if [ -z "${modified_tests}" ]; then
     echo "✔ [TDD 무결성 통과] ${label}: 기존 테스트 파일 수정 0건"
@@ -50,10 +91,12 @@ check_diff_args() {
 
   # 삭제된 어설션(- 줄에 #expect, XCTAssert, expect(, assert가 있는 경우) 검사
   local violations=0
-  while IFS= read -r test_file; do
+  while IFS=$'\t' read -r test_file renamed_to; do
     [ -z "${test_file}" ] && continue
+    local paths=("${test_file}")
+    [ -n "${renamed_to}" ] && paths+=("${renamed_to}")
     local removed_assertions
-    removed_assertions="$(git diff -U0 "${diff_args[@]}" -- "${test_file}" \
+    removed_assertions="$(git diff -M -U0 "${diff_args[@]}" -- "${paths[@]}" \
       | grep -E '^-[^-]' \
       | grep -E '(#expect|#require|XCTAssert|expect\(|assertEquals|assertTrue|assertFalse|assertThrows|assertThat|assertContentEquals|assertFailsWith|assertIs|assertNull|assertNotNull|assertSame|assertContains)' || true)"
 
@@ -65,6 +108,10 @@ check_diff_args() {
   done <<< "${modified_tests}"
 
   if [ "${violations}" -gt 0 ]; then
+    if [ -n "${MIGRATION_COMMIT}" ] && test_migration_allows "${MIGRATION_COMMIT}"; then
+      echo "⚠ [TDD 무결성 경고] ${label}: Test-Migration 트레일러로 어설션 삭제 ${violations}개 파일을 허용합니다 (ADR-0030)." >&2
+      return 0
+    fi
     echo "오류: GREEN(구현) 단계에서 기존 테스트 기대값을 수정하는 것(Silent Test Modification)은 금지됩니다." >&2
     return 1
   fi
@@ -79,6 +126,7 @@ elif [ -n "${TARGET_REF}" ]; then
   if [[ "${TARGET_REF}" == *".."* ]]; then
     check_diff_args "범위(${TARGET_REF})" "${TARGET_REF}"
   else
+    MIGRATION_COMMIT="${TARGET_REF}"
     check_diff_args "커밋(${TARGET_REF})" "${TARGET_REF}~1..${TARGET_REF}"
   fi
 else
@@ -93,6 +141,7 @@ else
       [ -z "${sha}" ] && continue
       subj="$(git log -1 --format=%s "${sha}" 2>/dev/null || true)"
       if [[ "${subj}" =~ ^(feat|fix): ]]; then
+        MIGRATION_COMMIT="${sha}"
         check_diff_args "PR 구현 커밋(${sha:0:7}: ${subj})" "${sha}~1..${sha}"
         checked_count=$((checked_count + 1))
       fi
@@ -104,6 +153,7 @@ else
     # 3) 로컬 깨끗한 워킹 트리: 최신 커밋 제목이 feat: 또는 fix:인 경우 검사
     last_subject="$(git log -1 --format=%s HEAD 2>/dev/null || true)"
     if [[ "${last_subject}" =~ ^(feat|fix): ]]; then
+      MIGRATION_COMMIT="HEAD"
       check_diff_args "최신 구현 커밋(${last_subject})" "HEAD~1..HEAD"
     else
       echo "✔ [TDD 무결성 통과] 최신 커밋(${last_subject})은 비구현(test/docs/chore/Merge) 커밋입니다."

@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.km.android.application)
+    alias(libs.plugins.km.android.compose)
 }
 
 android {
@@ -17,16 +18,17 @@ android {
     }
 }
 
-// 조립은 :app에서만 한다. 피처는 implementation, 나머지는 interface로 본다(ADR-AND-001)
+// 공유 진입점(android-session)에 Compose 뷰를 넘겨 조립한다. 도메인·RIB·플랫폼 구현은 Apps/Shared에 있다
 dependencies {
-    implementation(project(":core:data"))
-    implementation(project(":feature:root:implementation"))
-    implementation(project(":feature:auth:implementation"))
-    implementation(project(":feature:unlock:implementation"))
-    implementation(project(":feature:vaultlist:implementation"))
-    implementation(project(":feature:generator:implementation"))
-    implementation(project(":feature:settings:implementation"))
-    implementation(project(":feature:main:implementation"))
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.biometric)
+    implementation("com.keymanage.shared:android-session")
+    implementation(project(":feature:auth:ui"))
+    implementation(project(":feature:unlock:ui"))
+    implementation(project(":feature:main:ui"))
+    implementation(project(":feature:vaultlist:ui"))
+    implementation(project(":feature:generator:ui"))
+    implementation(project(":feature:settings:ui"))
+    implementation(project(":core:designsystem"))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
+    implementation(libs.kotlinx.coroutines.android)
 }

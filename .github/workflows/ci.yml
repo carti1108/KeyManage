@@ -1,10 +1,14 @@
 # 검증 위임 체계의 기계 판정 단계 (ADR-0009)
 # PR과 main 푸시마다 백엔드(빌드·테스트·격리 검사·뮤테이션), Android(테스트·lint·빌드), 웹 클라이언트(타입·lint·테스트·빌드),
 # 플랫폼 간 암호 테스트 벡터, 문서 검사를 돌린다
+# 웹은 공유 Kotlin 세션(Apps/Shared/web-session) 빌드 결과를 쓰므로, 웹을 다루는 job은 먼저 .github/actions/build-web-session으로 만든다
+# 그 action은 공개 저장소 carti1108/carti-RIBs-KMP를 고정한 커밋으로 받는다. 토큰은 필요 없다
 name: CI
 
 on:
   pull_request:
+  # main에 올리기 전인 브랜치를 PR 없이 돌려 볼 때 쓴다 (gh workflow run ci.yml --ref <브랜치>)
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -47,9 +51,11 @@ jobs:
           }
           out() { if hit "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
           out backend 'Back/'
-          out android 'Apps/Android/|Tools/design-tokens/'
-          out web 'Apps/Web/|Tools/design-tokens/'
-          out apple 'Apps/Apple/|Tools/design-tokens/|Scripts/(verify-apple|check-apple-lint|check-swift-architecture)\.sh'
+          # Android와 웹은 화면 로직·도메인을 공유 Kotlin(Apps/Shared)에서 가져온다
+          out android 'Apps/Android/|Apps/Shared/|Tools/design-tokens/'
+          out web 'Apps/Web/|Apps/Shared/|Tools/design-tokens/'
+          # Apple 앱도 화면 로직·도메인·플랫폼 구현을 공유 Kotlin(Apps/Shared)에서 가져온다
+          out apple 'Apps/Apple/|Apps/Shared/|Tools/design-tokens/|Scripts/(verify-apple|check-apple-lint|check-swift-architecture)\.sh'
 
   backend:
     needs: changes
@@ -89,7 +95,8 @@ jobs:
             Back/domain/build/reports/pitest
           if-no-files-found: ignore
 
-  # Android 클라이언트 (ADR-AND-001). 러너에 설치된 Android SDK를 쓰고, 없는 SDK 플랫폼은 AGP가 받는다
+  # Android 클라이언트. 뷰와 진입점만 있고 도메인·RIB은 공유 Kotlin(Apps/Shared)을 composite build로 가져온다.
+  # 러너에 설치된 Android SDK를 쓰고, 없는 SDK 플랫폼은 AGP가 받는다
   android:
     needs: changes
     if: ${{ needs.changes.outputs.android == 'true' }}
@@ -107,7 +114,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Apps/Shared가 공유 RIB 라이브러리(carti-RIBs-KMP)를 composite build로 가져온다. 워크스페이스 안에 받고 CARTI_RIBS_DIR로 알려 준다
+      - uses: actions/checkout@v4
+        with:
+          repository: carti1108/carti-RIBs-KMP
+          # 버전 고정: 검증한 커밋만 받는다. 라이브러리를 올릴 때 두 곳(ci.yml, build-web-session/action.yml)을 함께 바꾼다
+          ref: b2b652c790c9d9d70be8baed293b1c2b3bc175f8
+          path: carti-RIBs-KMP
+
+      - name: 공유 Kotlin 모듈 테스트 (도메인·RIB)
+        working-directory: Apps/Shared
+        env:
+          CARTI_RIBS_DIR: ${{ github.workspace }}/carti-RIBs-KMP
+        run: ./gradlew jvmTest --console=plain
+
       - name: 단위 테스트·lint·디버그 빌드
+        env:
+          CARTI_RIBS_DIR: ${{ github.workspace }}/carti-RIBs-KMP
         run: ./gradlew test lint assembleDebug --console=plain
 
       - name: 리포트 보관
@@ -117,6 +140,7 @@ jobs:
           name: android-reports
           path: |
             Apps/Android/**/build/reports/tests
+            Apps/Shared/**/build/reports/tests
             Apps/Android/**/build/reports/lint-results-*.html
           if-no-files-found: ignore
 
@@ -130,6 +154,9 @@ jobs:
         working-directory: Apps/Web
     steps:
       - uses: actions/checkout@v4
+
+      # 타입 검사·번들이 읽는 Kotlin 세션 빌드 결과(keymanage-web-session)를 먼저 만든다
+      - uses: ./.github/actions/build-web-session
 
       - uses: actions/setup-node@v4
         with:
@@ -154,12 +181,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - uses: gradle/actions/setup-gradle@v4
+      # JDK 21·Gradle 준비와 Kotlin 세션 빌드. 통합 테스트도 이 결과로 앱을 만들고, 아래 백엔드 빌드가 같은 JDK·Gradle을 쓴다
+      - uses: ./.github/actions/build-web-session
 
       - uses: actions/setup-node@v4
         with:
@@ -204,6 +227,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # 웹 빌드가 Kotlin 세션 빌드 결과를 번들에 담는다
+      - uses: ./.github/actions/build-web-session
 
       # Tauri가 Linux에서 쓰는 웹뷰(WebKitGTK)와 빌드 도구
       - name: 시스템 의존성
@@ -303,6 +329,25 @@ jobs:
       - name: Tuist 전역 버전 활성화
         run: mise use -g tuist@4.191.5
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # 공유 Kotlin 묶음 프레임워크를 만들 때 carti-RIBs-KMP를 composite build로 가져온다. 버전 고정은 android 작업과 같다
+      # RIBsKMPSwiftUI(Swift 패키지)도 같은 폴더에서 가져오므로 Tuist가 찾는 형제 위치(저장소 바깥)로 옮긴다.
+      # 저장소 안에 두면 문서 검사가 라이브러리의 ADR까지 읽어 번호가 겹친다고 본다
+      - uses: actions/checkout@v4
+        with:
+          repository: carti1108/carti-RIBs-KMP
+          ref: b2b652c790c9d9d70be8baed293b1c2b3bc175f8
+          path: carti-RIBs-KMP
+
+      - name: carti-RIBs-KMP를 형제 폴더 위치로 옮김
+        run: mv "$GITHUB_WORKSPACE/carti-RIBs-KMP" "$(dirname "$GITHUB_WORKSPACE")/carti-RIBs-KMP"
+
       - name: Tuist 외부 의존성 캐시
         uses: actions/cache@v4
         with:
@@ -312,4 +357,4 @@ jobs:
           key: tuist-${{ runner.os }}-${{ hashFiles('Apps/Apple/Tuist/Package.resolved', 'Apps/Apple/Tuist/Package.swift') }}
 
       - name: Apple 6중 기계적 통합 검증
-        run: bash Scripts/verify-apple.sh
+        run: CARTI_RIBS_DIR="$(dirname "$GITHUB_WORKSPACE")/carti-RIBs-KMP" bash Scripts/verify-apple.sh
