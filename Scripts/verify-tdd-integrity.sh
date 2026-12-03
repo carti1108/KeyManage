@@ -38,10 +38,11 @@ check_diff_args() {
   shift
   local diff_args=("$@")
 
-  # 기존에 존재하던 테스트 파일(Modified/Deleted)만 추출 (신규 추가된 테스트 파일 A는 허용)
+  # 기존에 존재하던 테스트 파일(Modified/Deleted/Renamed)만 추출 (신규 추가된 테스트 파일 A는 허용)
+  # 이름이 바뀐 파일(R)은 "옛경로<TAB>새경로"로 넘겨, 옮긴 것만으로 어설션 삭제로 잡히지 않게 한다.
   local modified_tests
-  modified_tests="$(git diff --name-status "${diff_args[@]}" -- "${TEST_GLOBS[@]}" \
-    | awk '$1 != "A" { print $2 }')"
+  modified_tests="$(git diff -M --name-status "${diff_args[@]}" -- "${TEST_GLOBS[@]}" \
+    | awk -F '\t' '$1 != "A" { if ($1 ~ /^R/) print $2 "\t" $3; else print $2 }')"
 
   if [ -z "${modified_tests}" ]; then
     echo "✔ [TDD 무결성 통과] ${label}: 기존 테스트 파일 수정 0건"
@@ -50,10 +51,12 @@ check_diff_args() {
 
   # 삭제된 어설션(- 줄에 #expect, XCTAssert, expect(, assert가 있는 경우) 검사
   local violations=0
-  while IFS= read -r test_file; do
+  while IFS=$'\t' read -r test_file renamed_to; do
     [ -z "${test_file}" ] && continue
+    local paths=("${test_file}")
+    [ -n "${renamed_to}" ] && paths+=("${renamed_to}")
     local removed_assertions
-    removed_assertions="$(git diff -U0 "${diff_args[@]}" -- "${test_file}" \
+    removed_assertions="$(git diff -M -U0 "${diff_args[@]}" -- "${paths[@]}" \
       | grep -E '^-[^-]' \
       | grep -E '(#expect|#require|XCTAssert|expect\(|assertEquals|assertTrue|assertFalse|assertThrows|assertThat|assertContentEquals|assertFailsWith|assertIs|assertNull|assertNotNull|assertSame|assertContains)' || true)"
 
