@@ -121,3 +121,4 @@
 | 113 | 2026-11-20 | [Android 기기 확인 목록을 에뮬레이터에서 확인](113-android-emulator-device-checklist.md) |
 | 114 | 2026-12-03 | [KMP 이전 브랜치를 main에 올리며 TDD 무결성 검사 정리](114-kmp-merge-tdd-gate.md) |
 | 115 | 2026-12-03 | [KMP 이전으로 빠진 웹 테스트 보강](115-web-migration-test-gaps.md) |
+| 116 | 2026-12-21 | [1Password 침해 사고 대조와 실서비스 목표 전환](116-security-review-after-1password-incident.md) |
